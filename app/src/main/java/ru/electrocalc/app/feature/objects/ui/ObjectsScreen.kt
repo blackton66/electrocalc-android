@@ -21,10 +21,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import ru.electrocalc.app.data.ProjectListItem
+import ru.electrocalc.app.ui.DateFmt
 import ru.electrocalc.app.ui.theme.CopperLight
 import ru.electrocalc.app.ui.theme.CopperPrimary
-import java.text.DateFormat
-import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,7 +138,6 @@ private fun ProjectCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column {
-            // Медная плашка сверху как фирменный акцент
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -154,7 +152,6 @@ private fun ProjectCard(
                 modifier = Modifier.padding(16.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                // Иконка-бейдж
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = CopperPrimary.copy(alpha = 0.12f),
@@ -184,17 +181,13 @@ private fun ProjectCard(
                             AssistChip(
                                 onClick = {},
                                 label = { Text(item.objectType) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Home, null, Modifier.size(14.dp))
-                                },
+                                leadingIcon = { Icon(Icons.Default.Home, null, Modifier.size(14.dp)) },
                             )
                         }
                         AssistChip(
                             onClick = {},
-                            label = { Text(formatDate(item.updatedAt)) },
-                            leadingIcon = {
-                                Icon(Icons.Default.Schedule, null, Modifier.size(14.dp))
-                            },
+                            label = { Text(DateFmt.dmyFromMillis(item.updatedAt)) },
+                            leadingIcon = { Icon(Icons.Default.Schedule, null, Modifier.size(14.dp)) },
                         )
                     }
                 }
@@ -264,9 +257,6 @@ private fun EmptyState(onImport: () -> Unit, onCloud: () -> Unit) {
         }
     }
 }
-
-private fun formatDate(ts: Long): String =
-    if (ts <= 0) "—" else DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(ts))
 
 private fun declOf(n: Int, one: String, few: String, many: String): String {
     val mod10 = n % 10

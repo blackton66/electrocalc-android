@@ -17,10 +17,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import ru.electrocalc.app.data.model.*
-import java.text.DateFormat
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import ru.electrocalc.app.ui.DateFmt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,7 +96,7 @@ private fun DoneDialog(
 ) {
     val areaSum = pkg.plan.rooms.sumOf { it.areaM2 }
     val defaultIncome = if (pkg.estimate.totals.work > 0) pkg.estimate.totals.work else pkg.estimate.totals.total
-    var date by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())) }
+    var date by remember { mutableStateOf(DateFmt.todayDmy()) }
     var address by remember { mutableStateOf(pkg.project.address.ifBlank { pkg.project.name }) }
     var source by remember { mutableStateOf("") }
     var works by remember { mutableStateOf("электромонтаж") }
@@ -112,7 +109,7 @@ private fun DoneDialog(
         title = { Text("Выполнил — в учёт работ") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(date, { date = it }, label = { Text("Дата (гггг-мм-дд)") }, singleLine = true)
+                OutlinedTextField(date, { date = it }, label = { Text("Дата (дд.мм.гггг)") }, singleLine = true)
                 OutlinedTextField(address, { address = it }, label = { Text("Адрес") }, singleLine = true)
                 OutlinedTextField(source, { source = it }, label = { Text("Источник (авито/профи/...)") }, singleLine = true)
                 OutlinedTextField(works, { works = it }, label = { Text("Работы") })
@@ -123,8 +120,9 @@ private fun DoneDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date.trim())) { err = "Дата в формате гггг-мм-дд"; return@TextButton }
-                onSave(date.trim(), address.trim(), source.trim(), works.trim(), area.toDoubleOrNull(), income.toLongOrNull() ?: 0L)
+                val iso = DateFmt.isoFromInput(date)
+                if (iso == null) { err = "Дата в формате дд.мм.гггг"; return@TextButton }
+                onSave(iso, address.trim(), source.trim(), works.trim(), area.toDoubleOrNull(), income.toLongOrNull() ?: 0L)
             }) { Text("В учёт") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
@@ -171,7 +169,7 @@ private fun OverviewTab(pkg: SitePackage) {
         item {
             InfoCard("Проект") {
                 Kv("Тип", pkg.project.objectType.ifBlank { "—" })
-                Kv("Обновлён", fmtDate(pkg.project.updatedAt))
+                Kv("Обновлён", DateFmt.dmyFromMillis(pkg.project.updatedAt))
                 Kv("Экспорт пакета", pkg.exportedAt.ifBlank { "—" })
             }
         }
@@ -459,6 +457,3 @@ private fun fmtD(v: Double): String =
     if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
 
 private fun fmtRub(v: Int): String = String.format("%,d", v).replace(',', ' ')
-
-private fun fmtDate(ts: Long): String =
-    if (ts <= 0) "—" else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(ts))

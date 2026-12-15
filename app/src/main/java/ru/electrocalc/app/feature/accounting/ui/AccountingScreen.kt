@@ -14,13 +14,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import ru.electrocalc.app.data.db.WorkEntry
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import ru.electrocalc.app.ui.DateFmt
+import ru.electrocalc.app.ui.theme.CopperPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,6 +54,8 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
                 onClick = { showAdd = true },
                 icon = { Icon(Icons.Default.Add, null) },
                 text = { Text("Добавить") },
+                containerColor = CopperPrimary,
+                contentColor = Color.White,
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -120,7 +122,7 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("Удалить запись?") },
-            text = { Text("${e.address} · ${fmtDate(e.date)} · ${fmtRub(e.income)} ₽") },
+            text = { Text("${e.address} · ${DateFmt.workDate(e.date, e.dateText)} · ${fmtRub(e.income)} ₽") },
             confirmButton = {
                 TextButton(onClick = { vm.delete(e.id); toDelete = null }) {
                     Text("Удалить", color = MaterialTheme.colorScheme.error)
@@ -143,8 +145,11 @@ private fun WorkCard(e: WorkEntry, onDelete: () -> Unit) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(e.address.ifBlank { "—" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(fmtDate(e.date) + (if (e.dateText.isNotBlank() && e.dateText != e.date) " (${e.dateText})" else ""),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        DateFmt.workDate(e.date, e.dateText),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Text(fmtRub(e.income) + " ₽", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Удалить", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -166,7 +171,7 @@ private fun AddWorkDialog(
     onDismiss: () -> Unit,
     onSave: (String, String, String, String, Double?, Long) -> Unit,
 ) {
-    var date by remember { mutableStateOf(todayIso()) }
+    var date by remember { mutableStateOf(DateFmt.todayDmy()) }
     var address by remember { mutableStateOf("") }
     var source by remember { mutableStateOf("") }
     var works by remember { mutableStateOf("") }
@@ -179,7 +184,7 @@ private fun AddWorkDialog(
         title = { Text("Новая запись") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(date, { date = it }, label = { Text("Дата (гггг-мм-дд)") }, singleLine = true)
+                OutlinedTextField(date, { date = it }, label = { Text("Дата (дд.мм.гггг)") }, singleLine = true)
                 OutlinedTextField(address, { address = it }, label = { Text("Адрес") }, singleLine = true)
                 OutlinedTextField(source, { source = it }, label = { Text("Источник") }, singleLine = true)
                 OutlinedTextField(works, { works = it }, label = { Text("Работы") })
@@ -190,8 +195,8 @@ private fun AddWorkDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val iso = normalizeDate(date)
-                if (iso == null) { err = "Дата в формате гггг-мм-дд или дд.мм.гггг"; return@TextButton }
+                val iso = DateFmt.isoFromInput(date)
+                if (iso == null) { err = "Дата в формате дд.мм.гггг"; return@TextButton }
                 if (address.isBlank()) { err = "Укажите адрес"; return@TextButton }
                 onSave(iso, address.trim(), source.trim(), works.trim(), area.toDoubleOrNull(), income.toLongOrNull() ?: 0L)
             }) { Text("Сохранить") }
@@ -199,21 +204,6 @@ private fun AddWorkDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
     )
 }
-
-private fun todayIso(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-
-private fun normalizeDate(s: String): String? {
-    val t = s.trim()
-    if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(t)) return t
-    val m = Regex("^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})$").find(t) ?: return null
-    val (d, mo, y) = m.destructured
-    return "$y-${mo.padStart(2, '0')}-${d.padStart(2, '0')}"
-}
-
-private fun fmtDate(iso: String): String = runCatching {
-    val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso)!!
-    SimpleDateFormat("dd.MM.yyyy", Locale.US).format(d)
-}.getOrDefault(iso)
 
 private fun fmtD(v: Double): String = if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
 

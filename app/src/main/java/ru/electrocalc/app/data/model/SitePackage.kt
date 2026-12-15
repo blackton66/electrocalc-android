@@ -2,13 +2,13 @@ package ru.electrocalc.app.data.model
 
 import kotlinx.serialization.Serializable
 
-/** Пакет, который отдаёт веб-приложение по кнопке «В приложение». */
+/** Пакет electrocalc.site.v1 (см. web: src/state/sitePackage.ts). Всё в мм / ₽ / штуках. */
 @Serializable
 data class SitePackage(
     val schema: String = "electrocalc.site.v1",
     val app: String = "electrocalc",
     val exportedAt: String = "",
-    val project: SiteProject,
+    val project: SiteProject = SiteProject(),
     val settings: SiteSettings = SiteSettings(),
     val plan: SitePlan = SitePlan(),
     val panel: SitePanel = SitePanel(),
@@ -19,8 +19,8 @@ data class SitePackage(
 
 @Serializable
 data class SiteProject(
-    val id: String,
-    val name: String,
+    val id: String = "",
+    val name: String = "",
     val address: String = "",
     val objectType: String = "",
     val updatedAt: Long = 0,
@@ -47,9 +47,9 @@ data class SitePlan(
 
 @Serializable
 data class SiteRoom(
-    val id: String,
-    val name: String,
-    val kind: String,
+    val id: String = "",
+    val name: String = "",
+    val kind: String = "living",
     val kindLabel: String = "",
     val areaM2: Double = 0.0,
     val x: Int = 0, val y: Int = 0, val w: Int = 0, val h: Int = 0,
@@ -58,32 +58,32 @@ data class SiteRoom(
 
 @Serializable
 data class SiteWall(
-    val id: String,
+    val id: String = "",
     val name: String = "",
-    val type: String,
-    val thickness: Int,
-    val x1: Int, val y1: Int, val x2: Int, val y2: Int,
+    val type: String = "",
+    val thickness: Int = 0,
+    val x1: Int = 0, val y1: Int = 0, val x2: Int = 0, val y2: Int = 0,
 )
 
 @Serializable
 data class SiteOpening(
-    val id: String,
-    val kind: String,
-    val wallId: String,
-    val along: Int,
-    val width: Int,
+    val id: String = "",
+    val kind: String = "",
+    val wallId: String = "",
+    val along: Int = 0,
+    val width: Int = 0,
     val sillMm: Int = 0,
     val headMm: Int = 0,
 )
 
 @Serializable
 data class SitePoint(
-    val id: String,
-    val name: String,
-    val kind: String,
+    val id: String = "",
+    val name: String = "",
+    val kind: String = "",
     val kindLabel: String = "",
-    val x: Int, val y: Int,
-    val heightMm: Int,
+    val x: Int = 0, val y: Int = 0,
+    val heightMm: Int = 0,
     val powerW: Int = 0,
     val roomId: String = "",
     val roomName: String = "",
@@ -101,11 +101,11 @@ data class SitePoint(
 
 @Serializable
 data class SiteCircuit(
-    val id: String,
-    val name: String,
-    val type: String,
+    val id: String = "",
+    val name: String = "",
+    val type: String = "",
     val typeLabel: String = "",
-    val cable: String,
+    val cable: String = "",
     val breaker: Int? = null,
     val rcd: Boolean = false,
     val rcdMa: Int = 0,
@@ -125,10 +125,10 @@ data class SiteCircuit(
 
 @Serializable
 data class SiteRoute(
-    val id: String,
-    val circuitId: String,
-    val fromId: String,
-    val toId: String,
+    val id: String = "",
+    val circuitId: String = "",
+    val fromId: String = "",
+    val toId: String = "",
     val path: List<List<Double>> = emptyList(),
     val lengthMm: Int = 0,
     val runMm: Int = 0,
@@ -145,8 +145,8 @@ data class SitePanel(
 
 @Serializable
 data class SitePanelRow(
-    val tag: String,
-    val name: String,
+    val tag: String = "",
+    val name: String = "",
     val cable: String = "",
     val breaker: String = "",
     val rcd: String = "",
@@ -163,14 +163,14 @@ data class SiteEstimate(
 
 @Serializable
 data class SiteEstimateLine(
-    val section: String, // mat | work | other
-    val key: String,
-    val name: String,
-    val unit: String,
-    val calcQty: Double,
-    val qty: Double,
-    val price: Double,
-    val sum: Double,
+    val section: String = "", // mat | work | other
+    val key: String = "",
+    val name: String = "",
+    val unit: String = "",
+    val calcQty: Double = 0.0,
+    val qty: Double = 0.0,
+    val price: Double = 0.0,
+    val sum: Double = 0.0,
 )
 
 @Serializable
@@ -194,8 +194,8 @@ data class SiteCoefs(
 
 @Serializable
 data class SiteElevation(
-    val key: String,
-    val title: String,
+    val key: String = "",
+    val title: String = "",
     val roomId: String? = null,
     val roomName: String = "",
     val span: Int = 0,
@@ -206,9 +206,9 @@ data class SiteElevation(
 
 @Serializable
 data class SiteElevPoint(
-    val id: String,
-    val name: String,
-    val kind: String,
+    val id: String = "",
+    val name: String = "",
+    val kind: String = "",
     val kindLabel: String = "",
     val along: Int = 0,
     val heightMm: Int = 0,
@@ -217,8 +217,8 @@ data class SiteElevPoint(
 
 @Serializable
 data class SiteElevOp(
-    val id: String,
-    val kind: String,
+    val id: String = "",
+    val kind: String = "",
     val along: Int = 0,
     val width: Int = 0,
     val sill: Int = 0,
@@ -227,11 +227,29 @@ data class SiteElevOp(
 
 @Serializable
 data class SiteDim(
-    val id: String,
-    val name: String,
+    val id: String = "",
+    val name: String = "",
     val onWall: Boolean = false,
     val wallName: String = "",
     val c1: Int = 0,
     val c2: Int = 0,
     val heightMm: Int = 0,
 )
+
+/* ---- Словари label'ов (fallback, если в пакете пусто — как в web constants.ts) ---- */
+fun roomKindLabel(k: String): String = when (k) {
+    "living" -> "Жилая"; "kitchen" -> "Кухня"; "corridor" -> "Коридор"; "bath" -> "Ванная"
+    "wc" -> "Туалет"; "storage" -> "Кладовая"; "balcony" -> "Балкон/лоджия"; "office" -> "Кабинет"
+    else -> "Другое"
+}
+
+fun pointKindLabel(k: String): String = when (k) {
+    "socket" -> "Розетка"; "switch" -> "Выключатель"; "light" -> "Свет"; "bra" -> "Бра"
+    "panel" -> "Щит"; "junction" -> "Распред. коробка"; "weak" -> "Слаботочка"
+    else -> k
+}
+
+fun circuitTypeLabel(t: String): String = when (t) {
+    "light" -> "Освещение"; "socket" -> "Розетки"; "dedicated" -> "Выделенная"; "weak" -> "Слаботочные"
+    else -> t
+}

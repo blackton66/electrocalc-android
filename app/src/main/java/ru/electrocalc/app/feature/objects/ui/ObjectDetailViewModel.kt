@@ -18,7 +18,15 @@ class ObjectDetailViewModel @Inject constructor(
     private val _state = MutableStateFlow<SitePackage?>(null)
     val state: StateFlow<SitePackage?> = _state.asStateFlow()
 
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
     fun load(id: String) {
-        viewModelScope.launch { _state.value = repo.load(id) }
+        viewModelScope.launch {
+            _error.value = null
+            runCatching { repo.load(id) }
+                .onSuccess { _state.value = it }
+                .onFailure { _error.value = it.message ?: "Неизвестная ошибка" }
+        }
     }
 }

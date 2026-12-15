@@ -204,7 +204,7 @@ private fun ProjectCard(
         }
     }
 
-    AnimatedVisibility(visible = showDelete) {
+    if (showDelete) {
         AlertDialog(
             onDismissRequest = { showDelete = false },
             title = { Text("Удалить объект?") },

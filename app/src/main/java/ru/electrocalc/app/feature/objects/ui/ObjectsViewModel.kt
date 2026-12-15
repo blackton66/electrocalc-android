@@ -41,7 +41,13 @@ class ObjectsViewModel @Inject constructor(
     fun importUri(uri: Uri) {
         viewModelScope.launch {
             repo.importFromUri(uri).fold(
-                onSuccess = { id -> _toast.value = "Импортирован: ${repo.load(id).project.name}" },
+                onSuccess = { s ->
+                    _toast.value = when {
+                        s.ids.size == 1 -> "Импортирован: ${s.names.first()}"
+                        else -> "Импортировано объектов: ${s.ids.size}" +
+                                if (s.skipped > 0) ", пропущено: ${s.skipped}" else ""
+                    }
+                },
                 onFailure = { e -> _toast.value = "Ошибка импорта: ${e.message}" },
             )
         }

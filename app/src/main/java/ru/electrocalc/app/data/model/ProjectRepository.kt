@@ -16,6 +16,16 @@ import javax.inject.Singleton
 
 const val SITE_SCHEMA = "electrocalc.site.v1"
 
+/** Облако ElectroCalc (Supabase). Publishable-ключ — публичный по дизайну Supabase.
+ *  URL сверен с .env веб-приложения (история git, коммит 2d44f35): ref oaxznrwyvboyeuguwhla. */
+object CloudConfig {
+    const val URL = "https://oaxznrwyvboyeuguwhla.supabase.co"
+    const val KEY = "sb_publishable_tpWvfm1z426h68dL9w0cUg_R9Xg4No6"
+
+    /** Зеркало списка проектов на Home Assistant (HA отдаёт /local/ без авторизации). */
+    const val RELAY_URL = "https://home-assistant.nakhimova21.keenetic.pro/local/electrocalc_projects.json"
+}
+
 @Singleton
 class ProjectRepository @Inject constructor(
     @ApplicationContext private val ctx: Context,
@@ -60,16 +70,17 @@ class ProjectRepository @Inject constructor(
 
     /**
      * Принимает ЛЮБОЙ из форматов:
-     *  1) пакет electrocalc.site.v1 (кнопка «В приложение» / колонка site в Supabase);
+     *  1) пакет electrocalc.site.v1 (колонка site в Supabase / зеркало HA);
      *  2) обычный экспорт проекта из веба (ProjectFile: {id,name,...,data:{rooms,points,...}});
      *  3) строка таблицы Supabase {id, data, site, ...} — колонки site/data строковые;
-     *  4) массив строк Supabase (выгрузка таблицы).
+     *  4) массив строк Supabase (выгрузка таблицы / ответ REST / зеркало).
      * Внутри всё нормализуется до site.v1 и сохраняется как <id>.json.
      */
     suspend fun importFromJson(text: String): ImportSummary = withContext(Dispatchers.IO) {
         val root = runCatching { json.parseToJsonElement(text) }
             .getOrElse { error("Файл не является корректным JSON: ${it.message}") }
-        val packages = decodePackages(root).filter { it.project.id.isNotBlank() }
+        val all = decodePackages(root)
+        val packages = all.filter { it.project.id.isNotBlank() }
         if (packages.isEmpty()) error(
             "Не похоже на проект ElectroCalc: ожидается пакет site.v1, " +
                     "экспорт проекта из веб-приложения или выгрузка строки из Supabase."
@@ -84,8 +95,26 @@ class ProjectRepository @Inject constructor(
         ImportSummary(
             ids = ids,
             names = packages.map { it.project.name.ifBlank { it.project.id } },
-            skipped = decodePackages(root).size - packages.size,
+            skipped = all.size - packages.size,
         )
+    }
+
+    /** Тянет все неудалённые проекты: Supabase напрямую → DoH/IP → зеркало HA. */
+    suspend fun syncFromCloud(): Result<ImportSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val endpoint = CloudConfig.URL +
+                    "/rest/v1/projects?select=id,data,site,updated_at&deleted=eq.false&order=updated_at.desc"
+            val body = CloudHttp.get(
+                endpoint,
+                mapOf("apikey" to CloudConfig.KEY),
+                fallbackUrl = CloudConfig.RELAY_URL,
+            )
+            if (body.trim() == "[]") error(
+                "В облаке нет доступных проектов. В веб-приложении: Синхронизация → «Загрузить все в облако»; " +
+                        "в Supabase SQL Editor: политика чтения projects_read (select to anon, authenticated using (true))."
+            )
+            importFromJson(body)
+        }
     }
 
     suspend fun load(id: String): SitePackage = withContext(Dispatchers.IO) {
@@ -125,7 +154,7 @@ class ProjectRepository @Inject constructor(
             else -> null
         }
         if (data != null) return projectFileToPackage(o, data)
-        // 2') на случай, кто прислали сам PlanData без обёртки
+        // 2') на случай, если прислали сам PlanData без обёртки
         if (o.containsKey("rooms") || o.containsKey("points")) return projectFileToPackage(o, o)
         return null
     }

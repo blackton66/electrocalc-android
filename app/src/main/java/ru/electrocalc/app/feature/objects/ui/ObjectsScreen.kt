@@ -3,7 +3,6 @@ package ru.electrocalc.app.feature.objects.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,13 +15,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import kotlinx.coroutines.launch
 import ru.electrocalc.app.data.ProjectListItem
 import ru.electrocalc.app.ui.theme.CopperLight
 import ru.electrocalc.app.ui.theme.CopperPrimary
@@ -40,8 +37,8 @@ fun ObjectsScreen(
 ) {
     val items by vm.items.collectAsState()
     val toast by vm.toast.collectAsState()
+    val cloudBusy by vm.cloudBusy.collectAsState()
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val pickLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? -> uri?.let { vm.importUri(it) } }
@@ -67,6 +64,10 @@ fun ObjectsScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { vm.syncCloud() }, enabled = !cloudBusy) {
+                        if (cloudBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.CloudSync, "Из облака")
+                    }
                     IconButton(onClick = onOpenAccounting) { Icon(Icons.Default.AccountBalance, "Учёт") }
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Настройки") }
                 },
@@ -107,7 +108,7 @@ fun ObjectsScreen(
                 )
             }
             if (items.isEmpty()) {
-                EmptyState(onImport = { pickLauncher.launch("application/json") })
+                EmptyState(onImport = { pickLauncher.launch("application/json") }, onCloud = { vm.syncCloud() })
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -220,7 +221,7 @@ private fun ProjectCard(
 }
 
 @Composable
-private fun EmptyState(onImport: () -> Unit) {
+private fun EmptyState(onImport: () -> Unit, onCloud: () -> Unit) {
     Box(
         Modifier.fillMaxSize().padding(32.dp),
         contentAlignment = Alignment.Center,
@@ -243,13 +244,19 @@ private fun EmptyState(onImport: () -> Unit) {
             Text("Нет объектов", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Нажмите «Импорт проекта»\nи выберите JSON из веб-приложения",
+                "Загрузите проекты из облака Supabase\nили импортируйте JSON из веб-приложения",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             Spacer(Modifier.height(24.dp))
-            Button(onClick = onImport) {
+            Button(onClick = onCloud) {
+                Icon(Icons.Default.CloudSync, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Из облака")
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = onImport) {
                 Icon(Icons.Default.FileDownload, null)
                 Spacer(Modifier.width(8.dp))
                 Text("Импорт проекта")

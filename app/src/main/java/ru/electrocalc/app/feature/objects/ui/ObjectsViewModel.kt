@@ -36,6 +36,9 @@ class ObjectsViewModel @Inject constructor(
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
 
+    private val _cloudBusy = MutableStateFlow(false)
+    val cloudBusy: StateFlow<Boolean> = _cloudBusy.asStateFlow()
+
     fun setQuery(v: String) { _query.value = v }
 
     fun importUri(uri: Uri) {
@@ -53,9 +56,36 @@ class ObjectsViewModel @Inject constructor(
         }
     }
 
+    /** Кнопка «Из облака»: тянет проекты из Supabase (колонка site → site.v1). */
+    fun syncCloud() {
+        if (_cloudBusy.value) return
+        viewModelScope.launch {
+            _cloudBusy.value = true
+            _toast.value = "Загрузка из облака..."
+            repo.syncFromCloud().fold(
+                onSuccess = { s ->
+                    _toast.value = "Из облака: ${s.ids.size} " +
+                            declOf(s.ids.size, "проект", "проекта", "проектов") +
+                            if (s.skipped > 0) ", пропущено: ${s.skipped}" else ""
+                },
+                onFailure = { e -> _toast.value = "Облако: ${e.message}" },
+            )
+            _cloudBusy.value = false
+        }
+    }
+
     fun delete(id: String) {
         viewModelScope.launch { repo.delete(id) }
     }
 
     fun consumeToast() { _toast.value = null }
+
+    private fun declOf(n: Int, one: String, few: String, many: String): String {
+        val m10 = n % 10; val m100 = n % 100
+        return when {
+            m10 == 1 && m100 != 11 -> one
+            m10 in 2..4 && m100 !in 12..14 -> few
+            else -> many
+        }
+    }
 }

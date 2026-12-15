@@ -21,9 +21,6 @@ const val SITE_SCHEMA = "electrocalc.site.v1"
 object CloudConfig {
     const val URL = "https://oaxznrwyvboyeuguwhla.supabase.co"
     const val KEY = "sb_publishable_tpWvfm1z426h68dL9w0cUg_R9Xg4No6"
-
-    /** Зеркало списка проектов на Home Assistant (HA отдаёт /local/ без авторизации). */
-    const val RELAY_URL = "https://home-assistant.nakhimova21.keenetic.pro/local/electrocalc_projects.json"
 }
 
 @Singleton
@@ -58,7 +55,6 @@ class ProjectRepository @Inject constructor(
         _list.value = items
     }
 
-    /** Импортирует JSON из URI (контент или файл). */
     suspend fun importFromUri(uri: Uri): Result<ImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val stream = ctx.contentResolver.openInputStream(uri)
@@ -68,14 +64,6 @@ class ProjectRepository @Inject constructor(
         }
     }
 
-    /**
-     * Принимает ЛЮБОЙ из форматов:
-     *  1) пакет electrocalc.site.v1 (колонка site в Supabase / зеркало HA);
-     *  2) обычный экспорт проекта из веба (ProjectFile: {id,name,...,data:{rooms,points,...}});
-     *  3) строка таблицы Supabase {id, data, site, ...} — колонки site/data строковые;
-     *  4) массив строк Supabase (выгрузка таблицы / ответ REST / зеркало).
-     * Внутри всё нормализуется до site.v1 и сохраняется как <id>.json.
-     */
     suspend fun importFromJson(text: String): ImportSummary = withContext(Dispatchers.IO) {
         val root = runCatching { json.parseToJsonElement(text) }
             .getOrElse { error("Файл не является корректным JSON: ${it.message}") }
@@ -99,16 +87,12 @@ class ProjectRepository @Inject constructor(
         )
     }
 
-    /** Тянет все неудалённые проекты: Supabase напрямую → DoH/IP → зеркало HA. */
+    /** Тянет все неудалённые проекты из Supabase (колонка site приоритетнее data). */
     suspend fun syncFromCloud(): Result<ImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val endpoint = CloudConfig.URL +
                     "/rest/v1/projects?select=id,data,site,updated_at&deleted=eq.false&order=updated_at.desc"
-            val body = CloudHttp.get(
-                endpoint,
-                mapOf("apikey" to CloudConfig.KEY),
-                fallbackUrl = CloudConfig.RELAY_URL,
-            )
+            val body = CloudHttp.get(endpoint, mapOf("apikey" to CloudConfig.KEY))
             if (body.trim() == "[]") error(
                 "В облаке нет доступных проектов. В веб-приложении: Синхронизация → «Загрузить все в облако»; " +
                         "в Supabase SQL Editor: политика чтения projects_read (select to anon, authenticated using (true))."
@@ -137,16 +121,13 @@ class ProjectRepository @Inject constructor(
     }
 
     private fun rowToPackage(o: JsonObject): SitePackage? {
-        // 1) Готовый пакет
         if (o.str("schema") == SITE_SCHEMA) {
             runCatching { json.decodeFromJsonElement<SitePackage>(o) }.getOrNull()?.let { return it }
         }
-        // 3) Строка Supabase: site — JSON-строка пакета (богаче всего: там расчёты)
         o.str("site")?.takeIf { it.isNotBlank() }?.let { s ->
             runCatching { decodePackages(json.parseToJsonElement(s)).firstOrNull() }
                 .getOrNull()?.let { return it }
         }
-        // 2/3) ProjectFile или строка Supabase с колонкой data
         val data = when (val d = o["data"]) {
             is JsonObject -> d
             is JsonPrimitive -> d.contentOrNull
@@ -154,12 +135,10 @@ class ProjectRepository @Inject constructor(
             else -> null
         }
         if (data != null) return projectFileToPackage(o, data)
-        // 2') на случай, если прислали сам PlanData без обёртки
         if (o.containsKey("rooms") || o.containsKey("points")) return projectFileToPackage(o, o)
         return null
     }
 
-    /** Конвертер сырого экспорта веб-проекта в пакет (без расчётных полей). */
     private fun projectFileToPackage(root: JsonObject, data: JsonObject): SitePackage {
         val settings = data["settings"].objOrEmpty()
         val estimate = data["estimate"].objOrEmpty()
@@ -230,7 +209,6 @@ class ProjectRepository @Inject constructor(
                 )
             }
 
-        // Щит из конструктора: rails[].devices[]
         val devices = data["panel"].objOrNull()?.get("rails").arrOrEmpty()
             .mapNotNull { it.objOrNull() }
             .flatMap { r -> r["devices"].arrOrEmpty().mapNotNull { it.objOrNull() } }
@@ -284,8 +262,6 @@ class ProjectRepository @Inject constructor(
             ),
         )
     }
-
-    // ---------------- Мелкие хелперы JSON ----------------
 
     private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.int(k: String): Int = (this[k] as? JsonPrimitive)?.intOrNull ?: 0

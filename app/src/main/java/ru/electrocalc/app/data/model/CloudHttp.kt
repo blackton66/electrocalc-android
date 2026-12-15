@@ -26,10 +26,9 @@ class HttpStatusException(val code: Int, body: String) :
  *  1) прямое соединение по имени;
  *  2) при сбое DNS/трассы — резолв через DoH (RU-достижимые имена + IP-литералы),
  *     перебор всех A-записей, соединение по IP с Host-заголовком, SNI и проверкой
- *     сертификата исходного имени;
- *  3) зеркало на Home Assistant (/local/, без авторизации).
- * Диагностика различает: NXDOMAIN (имя не существует — ошибка в URL),
- * недоступность резолверов/трассы и HTTP-ошибки сервера.
+ *     сертификата исходного имени.
+ * Диагностика различает NXDOMAIN (ошибка в URL) и недоступность резолверов/трассы.
+ * Никаких внешних зеркал/посредников.
  */
 object CloudHttp {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -37,17 +36,12 @@ object CloudHttp {
 
     private data class DnsResult(val ips: List<String>, val responded: Boolean)
 
-    fun get(
-        endpoint: String,
-        headers: Map<String, String> = emptyMap(),
-        fallbackUrl: String? = null,
-    ): String {
+    fun get(endpoint: String, headers: Map<String, String> = emptyMap()): String {
         val url = URL(endpoint)
         val host = url.host
         val port = if (url.port > 0) url.port else 443
         val errors = mutableListOf<String>()
 
-        // 1) прямое соединение
         try {
             return request(url, headers, sni = null, port = port)
         } catch (e: HttpStatusException) {
@@ -56,7 +50,6 @@ object CloudHttp {
             errors += "direct: ${e.javaClass.simpleName}"
         }
 
-        // 2) DoH + перебор IP
         val dns = resolveAll(host)
         for (ip in dns.ips) {
             try {
@@ -76,17 +69,6 @@ object CloudHttp {
             errors += if (dns.responded)
                 "DNS: имя $host не существует (NXDOMAIN) — проверьте ref поддомена Supabase в URL"
             else "DNS: ни один резолвер не ответил"
-        }
-
-        // 3) зеркало HA
-        if (fallbackUrl != null) {
-            try {
-                return request(URL(fallbackUrl), emptyMap(), sni = null, port = 443)
-            } catch (e: HttpStatusException) {
-                errors += "mirror HTTP ${e.code}"
-            } catch (e: Exception) {
-                errors += "mirror: ${e.javaClass.simpleName}"
-            }
         }
 
         throw IOException("Облако недоступно (${errors.joinToString("; ")}).")
@@ -113,7 +95,6 @@ object CloudHttp {
         return body
     }
 
-    /** Все A-записи имени со всех доступных DoH-провайдеров (без дублей). */
     private fun resolveAll(host: String): DnsResult {
         val providers = listOf(
             "https://dns.yandex.ru/dns-query?name=$host&type=A",
@@ -151,7 +132,6 @@ object CloudHttp {
         return DnsResult(out.toList(), responded)
     }
 
-    /** Фабрика сокетов: TCP к IP, TLS-рукопожатие с SNI исходного имени. */
     private class SniFactory(
         private val ip: String,
         private val sni: String,

@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,7 +18,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import ru.electrocalc.app.data.model.*
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,8 +32,12 @@ fun ObjectDetailScreen(
 ) {
     val state by vm.state.collectAsState()
     val error by vm.error.collectAsState()
+    val toast by vm.toast.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    var showDone by remember { mutableStateOf(false) }
 
     LaunchedEffect(id) { vm.load(id) }
+    LaunchedEffect(toast) { toast?.let { snackbar.showSnackbar(it); vm.consumeToast() } }
 
     Scaffold(
         topBar = {
@@ -49,10 +56,14 @@ fun ObjectDetailScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
                 },
                 actions = {
+                    IconButton(onClick = { showDone = true }, enabled = state != null) {
+                        Icon(Icons.Default.CheckCircle, "Выполнил", tint = MaterialTheme.colorScheme.primary)
+                    }
                     IconButton(onClick = onGoAccounting) { Icon(Icons.Default.AccountBalance, "Учёт") }
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             val pkg = state
@@ -66,6 +77,58 @@ fun ObjectDetailScreen(
             }
         }
     }
+
+    val pkg = state
+    if (showDone && pkg != null) {
+        DoneDialog(
+            pkg = pkg,
+            onDismiss = { showDone = false },
+            onSave = { d, a, s, w, m, i ->
+                vm.markDone(id, d, a, s, w, m, i)
+                showDone = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun DoneDialog(
+    pkg: SitePackage,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String, Double?, Long) -> Unit,
+) {
+    val areaSum = pkg.plan.rooms.sumOf { it.areaM2 }
+    val defaultIncome = if (pkg.estimate.totals.work > 0) pkg.estimate.totals.work else pkg.estimate.totals.total
+    var date by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())) }
+    var address by remember { mutableStateOf(pkg.project.address.ifBlank { pkg.project.name }) }
+    var source by remember { mutableStateOf("") }
+    var works by remember { mutableStateOf("электромонтаж") }
+    var area by remember { mutableStateOf(if (areaSum > 0) fmtD(areaSum) else "") }
+    var income by remember { mutableStateOf(if (defaultIncome > 0) defaultIncome.toString() else "") }
+    var err by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Выполнил — в учёт работ") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(date, { date = it }, label = { Text("Дата (гггг-мм-дд)") }, singleLine = true)
+                OutlinedTextField(address, { address = it }, label = { Text("Адрес") }, singleLine = true)
+                OutlinedTextField(source, { source = it }, label = { Text("Источник (авито/профи/...)") }, singleLine = true)
+                OutlinedTextField(works, { works = it }, label = { Text("Работы") })
+                OutlinedTextField(area, { area = it }, label = { Text("Площадь, м²") }, singleLine = true)
+                OutlinedTextField(income, { income = it }, label = { Text("Доход, ₽") }, singleLine = true)
+                err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(date.trim())) { err = "Дата в формате гггг-мм-дд"; return@TextButton }
+                onSave(date.trim(), address.trim(), source.trim(), works.trim(), area.toDoubleOrNull(), income.toLongOrNull() ?: 0L)
+            }) { Text("В учёт") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
 }
 
 @Composable
@@ -95,8 +158,6 @@ private fun DetailBody(pkg: SitePackage) {
         }
     }
 }
-
-// ---------------- Обзор ----------------
 
 @Composable
 private fun OverviewTab(pkg: SitePackage) {
@@ -142,7 +203,7 @@ private fun OverviewTab(pkg: SitePackage) {
                 ) {
                     Text(
                         "Импортирован обычный экспорт проекта: расчётные метры и смета считаются " +
-                                "только в пакете site.v1 (облако Supabase / кнопка «В приложение»).",
+                                "только в пакете site.v1 (облако Supabase).",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(12.dp),
                     )
@@ -151,8 +212,6 @@ private fun OverviewTab(pkg: SitePackage) {
         }
     }
 }
-
-// ---------------- План ----------------
 
 @Composable
 private fun PlanTab(pkg: SitePackage) {
@@ -203,8 +262,6 @@ private fun PlanTab(pkg: SitePackage) {
     }
 }
 
-// ---------------- Линии ----------------
-
 @Composable
 private fun CircuitsTab(pkg: SitePackage) {
     LazyColumn(
@@ -245,8 +302,6 @@ private fun CircuitsTab(pkg: SitePackage) {
         }
     }
 }
-
-// ---------------- Щит ----------------
 
 @Composable
 private fun PanelTab(pkg: SitePackage) {
@@ -295,8 +350,6 @@ private fun PanelTab(pkg: SitePackage) {
     }
 }
 
-// ---------------- Смета ----------------
-
 @Composable
 private fun EstimateTab(pkg: SitePackage) {
     val sections = listOf("mat" to "Материалы", "work" to "Работы", "other" to "Прочее")
@@ -340,8 +393,6 @@ private fun EstimateTab(pkg: SitePackage) {
     }
 }
 
-// ---------------- Развёртки ----------------
-
 @Composable
 private fun ElevationsTab(pkg: SitePackage) {
     LazyColumn(
@@ -373,8 +424,6 @@ private fun ElevationsTab(pkg: SitePackage) {
         }
     }
 }
-
-// ---------------- Мелкие общие ----------------
 
 @Composable
 private fun InfoCard(title: String, content: @Composable ColumnScope.() -> Unit) {

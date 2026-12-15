@@ -1,0 +1,2 @@
+-keep class ru.electrocalc.app.data.remote.** { *; }
+-keepattributes *Annotation*

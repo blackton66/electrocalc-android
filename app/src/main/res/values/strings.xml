@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">ElectroCalc</string>
+    <string name="objects">Объекты</string>
+    <string name="accounting">Учёт</string>
+    <string name="settings">Настройки</string>
+    <string name="empty_objects">Нет объектов\nНажмите «+» чтобы импортировать проект из веб-приложения</string>
+    <string name="import_project">Импорт проекта</string>
+    <string name="delete">Удалить</string>
+    <string name="cancel">Отмена</string>
+    <string name="confirm_delete">Удалить объект «%1$s»? Это действие нельзя отменить.</string>
+    <string name="imported_ok">Импортирован проект «%1$s»</string>
+    <string name="import_failed">Не удалось импортировать: %1$s</string>
+</resources>

@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -55,6 +56,16 @@ abstract class ElectroCalcDb : RoomDatabase() {
     abstract fun workDao(): WorkDao
 }
 
+/**
+ * Миграции схемы. При bump версии ОБЯЗАТЕльно добавлять Migration сюда:
+ * без fallbackToDestructiveMigration Room не пересоздаёт таблицу и не теряет
+ * добавленные вручную записи (при отсутствии migration сборка упадёт явно,
+ * а не молча сотрёт данные).
+ */
+val MIGRATIONS: Array<Migration> = arrayOf(
+    // пример будущего: Migration(1, 2) { db -> db.execSQL("ALTER TABLE works ADD COLUMN ...") }
+)
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DbModule {
@@ -62,7 +73,7 @@ object DbModule {
     @Singleton
     fun provideDb(@ApplicationContext ctx: Context): ElectroCalcDb =
         Room.databaseBuilder(ctx, ElectroCalcDb::class.java, "electrocalc.db")
-            .fallbackToDestructiveMigration()
+            .addMigrations(*MIGRATIONS)
             .build()
 
     @Provides

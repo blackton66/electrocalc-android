@@ -32,7 +32,6 @@ import ru.electrocalc.app.ui.theme.CopperPrimary
 @Composable
 fun ObjectsScreen(
     onOpen: (String) -> Unit,
-    onImport: () -> Unit,
     onOpenAccounting: () -> Unit,
     onOpenSettings: () -> Unit,
     vm: ObjectsViewModel = hiltViewModel(),

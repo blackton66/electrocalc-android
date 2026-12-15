@@ -11,13 +11,12 @@ import ru.electrocalc.app.feature.objects.ui.ObjectsScreen
 import ru.electrocalc.app.feature.settings.ui.SettingsScreen
 
 @Composable
-fun AppNavHost(onRequestImport: () -> Unit) {
+fun AppNavHost() {
     val nav = rememberNavController()
     NavHost(navController = nav, startDestination = ObjectsGraph) {
         composable<ObjectsGraph> {
             ObjectsScreen(
                 onOpen = { id -> nav.navigate(ObjectDetail(id)) },
-                onImport = onRequestImport,
                 onOpenAccounting = { nav.navigate(AccountingGraph) },
                 onOpenSettings = { nav.navigate(SettingsGraph) },
             )

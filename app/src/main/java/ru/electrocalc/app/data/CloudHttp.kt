@@ -1,5 +1,8 @@
 package ru.electrocalc.app.data
 
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -22,13 +25,52 @@ class HttpStatusException(val code: Int, body: String) :
     IOException("Supabase HTTP $code: ${body.take(180)}")
 
 /**
+ * Анонимная сессия Supabase (GoTrue). Publishable-ключ сам по себе больше не читает
+ * данные: нужен Bearer-токен авторизованной (anon) сессии. Токен кэшируется.
+ */
+object CloudAuth {
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private const val PREFS = "electrocalc_cloud"
+    private const val KEY_TOKEN = "anon_token"
+
+    suspend fun token(ctx: Context, baseUrl: String, apiKey: String): String = withContext(Dispatchers.IO) {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }?.let { return@withContext it }
+        val fresh = signup(baseUrl, apiKey)
+        prefs.edit().putString(KEY_TOKEN, fresh).apply()
+        fresh
+    }
+
+    fun invalidate(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_TOKEN).apply()
+    }
+
+    private fun signup(baseUrl: String, apiKey: String): String {
+        val conn = URL("$baseUrl/auth/v1/signup").openConnection() as HttpsURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 8_000
+        conn.readTimeout = 20_000
+        conn.doOutput = true
+        conn.setRequestProperty("apikey", apiKey)
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.outputStream.use { it.write("{}".toByteArray()) }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+        conn.disconnect()
+        if (code !in 200..299) throw HttpStatusException(code, body)
+        return json.parseToJsonElement(body).jsonObject["access_token"]?.jsonPrimitive?.contentOrNull
+            ?: throw IOException("GoTrue signup: нет access_token в ответе")
+    }
+}
+
+/**
  * HTTPS-GET для облака ElectroCalc:
  *  1) прямое соединение по имени;
  *  2) при сбое DNS/трассы — резолв через DoH (RU-достижимые имена + IP-литералы),
  *     перебор всех A-записей, соединение по IP с Host-заголовком, SNI и проверкой
  *     сертификата исходного имени.
  * Диагностика различает NXDOMAIN (ошибка в URL) и недоступность резолверов/трассы.
- * Никаких внешних зеркал/посредников.
  */
 object CloudHttp {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }

@@ -8,14 +8,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-/* Вспомогательные оттенки объявлены ДО схем, которые на них ссыляются:
-   в Kotlin top-level val инициализируются сверху вниз. */
-private val VoltLight = Color(0xFF4A97D6)      // осветлённый вольт для тёмной темы
-private val SuccessDark = Color(0xFF2FBF71)    // зелёный успеха для тёмной темы
+private val VoltLight = Color(0xFF4A97D6)
+private val SuccessDark = Color(0xFF2FBF71)
 private val VoltContainerLight = Volt.copy(alpha = 0.12f)
 private val VoltContainerDark = Volt.copy(alpha = 0.22f)
 private val CopperContainerLight = CopperLight.copy(alpha = 0.16f)
@@ -87,7 +84,8 @@ fun ElectroCalcTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = colors.background.toArgb()
+            // edge-to-edge включён в MainActivity; цвет статус-бара не задаём
+            // (statusBarColor deprecated и игнорируется на targetSdk 35)
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
         }
     }

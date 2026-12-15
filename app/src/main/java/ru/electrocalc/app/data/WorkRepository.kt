@@ -1,6 +1,7 @@
 package ru.electrocalc.app.data
 
 import android.content.Context
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,15 +40,17 @@ class WorkRepository @Inject constructor(
         scope.launch { seedIfNeeded() }
     }
 
-    /** Перенос Книги1 при первом запуске (таблица пуста). */
+    /** Перенос Книги1 при первом запуске (таблица пуста). Ошибка seed не роняет приложение. */
     private suspend fun seedIfNeeded() {
-        if (dao.count() > 0) return
-        val text = ctx.assets.open("works_seed.json").bufferedReader().use { it.readText() }
-        val rows = json.decodeFromString<List<SeedRow>>(text)
-        dao.insertAll(rows.map {
-            WorkEntry(date = it.d, dateText = it.t, address = it.a, source = it.s,
-                works = it.w, areaM2 = it.m, income = it.i)
-        })
+        runCatching {
+            if (dao.count() > 0) return
+            val text = ctx.assets.open("works_seed.json").bufferedReader().use { it.readText() }
+            val rows = json.decodeFromString<List<SeedRow>>(text)
+            dao.insertAll(rows.map {
+                WorkEntry(date = it.d, dateText = it.t, address = it.a, source = it.s,
+                    works = it.w, areaM2 = it.m, income = it.i)
+            })
+        }.onFailure { Log.e("WorkRepository", "seed не выполнен: ${it.message}") }
     }
 
     suspend fun add(entry: WorkEntry): Long = dao.insert(entry)

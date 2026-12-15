@@ -16,8 +16,8 @@ import javax.inject.Singleton
 
 const val SITE_SCHEMA = "electrocalc.site.v1"
 
-/** Облако ElectroCalc (Supabase). Publishable-ключ — публичный по дизайну Supabase.
- *  URL сверен с .env веб-приложения (история git, коммит 2d44f35): ref oaxznrwyvboyeuguwhla. */
+/** Облако ElectroCalc (Supabase). Publishable-ключ публичный по дизайну;
+ *  чтение additionally требует anon-сессию (Bearer), см. CloudAuth. */
 object CloudConfig {
     const val URL = "https://oaxznrwyvboyeuguwhla.supabase.co"
     const val KEY = "sb_publishable_tpWvfm1z426h68dL9w0cUg_R9Xg4No6"
@@ -92,14 +92,30 @@ class ProjectRepository @Inject constructor(
         runCatching {
             val endpoint = CloudConfig.URL +
                     "/rest/v1/projects?select=id,data,site,updated_at&deleted=eq.false&order=updated_at.desc"
-            val body = CloudHttp.get(endpoint, mapOf("apikey" to CloudConfig.KEY))
+            val body = fetchWithAuth(endpoint)
             if (body.trim() == "[]") error(
-                "В облаке нет доступных проектов. В веб-приложении: Синхронизация → «Загрузить все в облако»; " +
-                        "в Supabase SQL Editor: политика чтения projects_read (select to anon, authenticated using (true))."
+                "В облаке нет доступных проектов. В веб-приложении: Синхронизация → «Загрузить все в облако»."
             )
             importFromJson(body)
         }
     }
+
+    private suspend fun fetchWithAuth(endpoint: String): String {
+        val token = CloudAuth.token(ctx, CloudConfig.URL, CloudConfig.KEY)
+        return try {
+            CloudHttp.get(endpoint, authHeaders(token))
+        } catch (e: HttpStatusException) {
+            if (e.code != 401) throw e
+            CloudAuth.invalidate(ctx)
+            val fresh = CloudAuth.token(ctx, CloudConfig.URL, CloudConfig.KEY)
+            CloudHttp.get(endpoint, authHeaders(fresh))
+        }
+    }
+
+    private fun authHeaders(token: String) = mapOf(
+        "apikey" to CloudConfig.KEY,
+        "Authorization" to "Bearer $token",
+    )
 
     suspend fun load(id: String): SitePackage = withContext(Dispatchers.IO) {
         val file = File(dir, "$id.json")

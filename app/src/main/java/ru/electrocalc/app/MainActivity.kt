@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             ElectroCalcTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    AppNavHost(onRequestImport = { intentBridge.requestImport(this) })
+                    AppNavHost()
                 }
             }
         }
@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         intentBridge.onIntent(intent)
     }
 }

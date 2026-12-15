@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import ru.electrocalc.app.IntentBridge
 import ru.electrocalc.app.data.ProjectListItem
 import ru.electrocalc.app.data.ProjectRepository
 import javax.inject.Inject
@@ -19,12 +20,12 @@ import javax.inject.Inject
 @HiltViewModel
 class ObjectsViewModel @Inject constructor(
     private val repo: ProjectRepository,
+    intentBridge: IntentBridge,
 ) : ViewModel() {
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
-    /** Сколько объектов всего (чтобы отличать «нет объектов» от «нет совпадений»). */
     val totalCount: StateFlow<Int> = repo.list
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
@@ -45,6 +46,13 @@ class ObjectsViewModel @Inject constructor(
 
     private val _cloudBusy = MutableStateFlow(false)
     val cloudBusy: StateFlow<Boolean> = _cloudBusy.asStateFlow()
+
+    init {
+        // «Открыть с помощью» / «Поделиться»: импортируем пришедший uri
+        viewModelScope.launch {
+            intentBridge.pending.collect { uri -> importUri(uri) }
+        }
+    }
 
     fun setQuery(v: String) { _query.value = v }
 

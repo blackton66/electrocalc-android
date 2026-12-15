@@ -28,6 +28,9 @@ class AccountingViewModel @Inject constructor(
     private val _source = MutableStateFlow<String?>(null)
     val source: StateFlow<String?> = _source.asStateFlow()
 
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
 
@@ -39,11 +42,18 @@ class AccountingViewModel @Inject constructor(
         .map { list -> list.map { it.source.ifBlank { "—" } }.distinct().sorted() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Фильтры год + источник + текстовый поиск (адрес/работы/источник/дата). */
     val items: StateFlow<List<WorkEntry>> =
-        combine(repo.list, _year, _source) { list, y, s ->
+        combine(repo.list, _year, _source, _query) { list, y, s, q ->
+            val needle = q.trim().lowercase()
             list.filter { e ->
                 (y == null || e.date.take(4) == y.toString()) &&
-                    (s == null || e.source.ifBlank { "—" } == s)
+                        (s == null || e.source.ifBlank { "—" } == s) &&
+                        (needle.isEmpty() ||
+                                e.address.lowercase().contains(needle) ||
+                                e.works.lowercase().contains(needle) ||
+                                e.source.lowercase().contains(needle) ||
+                                e.dateText.lowercase().contains(needle))
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -60,6 +70,13 @@ class AccountingViewModel @Inject constructor(
 
     fun setYear(y: Int?) { _year.value = y }
     fun setSource(s: String?) { _source.value = s }
+    fun setQuery(q: String) { _query.value = q }
+
+    fun resetFilters() {
+        _year.value = null
+        _source.value = null
+        _query.value = ""
+    }
 
     fun add(date: String, address: String, source: String, works: String, area: Double?, income: Long) {
         viewModelScope.launch {

@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import ru.electrocalc.app.data.db.WorkEntry
 import ru.electrocalc.app.ui.DateFmt
+import ru.electrocalc.app.ui.SearchBar
+import ru.electrocalc.app.ui.SearchEmptyState
+import ru.electrocalc.app.ui.highlightMatches
 import ru.electrocalc.app.ui.theme.CopperPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -31,6 +34,7 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
     val sources by vm.sources.collectAsState()
     val year by vm.year.collectAsState()
     val source by vm.source.collectAsState()
+    val query by vm.query.collectAsState()
     val toast by vm.toast.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var showAdd by remember { mutableStateOf(false) }
@@ -80,8 +84,15 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
                     )
                 }
             }
+            SearchBar(
+                value = query,
+                onValueChange = vm::setQuery,
+                placeholder = "Поиск: адрес, работы, источник",
+                resultCount = items.size,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FilterChip(selected = year == null, onClick = { vm.setYear(null) }, label = { Text("Все годы") })
@@ -90,7 +101,7 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
                 }
             }
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 FilterChip(selected = source == null, onClick = { vm.setSource(null) }, label = { Text("Все источники") })
@@ -98,17 +109,17 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
                     FilterChip(selected = source == s, onClick = { vm.setSource(if (source == s) null else s) }, label = { Text(s) })
                 }
             }
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(items, key = { it.id }) { e ->
-                    WorkCard(e, onDelete = { toDelete = e })
-                }
-                if (items.isEmpty()) item {
-                    Text("Записей нет", modifier = Modifier.padding(24.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (items.isEmpty()) {
+                SearchEmptyState(query = query, onReset = { vm.resetFilters() })
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(items, key = { it.id }) { e ->
+                        WorkCard(e, query, onDelete = { toDelete = e })
+                    }
                 }
             }
         }
@@ -134,7 +145,7 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
 }
 
 @Composable
-private fun WorkCard(e: WorkEntry, onDelete: () -> Unit) {
+private fun WorkCard(e: WorkEntry, query: String, onDelete: () -> Unit) {
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -144,7 +155,11 @@ private fun WorkCard(e: WorkEntry, onDelete: () -> Unit) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(e.address.ifBlank { "—" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        highlightMatches(e.address.ifBlank { "—" }, query),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
                     Text(
                         DateFmt.workDate(e.date, e.dateText),
                         style = MaterialTheme.typography.bodySmall,
@@ -155,10 +170,10 @@ private fun WorkCard(e: WorkEntry, onDelete: () -> Unit) {
                 IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Удалить", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             Spacer(Modifier.height(6.dp))
-            Text(e.works, style = MaterialTheme.typography.bodyMedium)
+            Text(highlightMatches(e.works, query), style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (e.source.isNotBlank()) AssistChip(onClick = {}, label = { Text(e.source) })
+                if (e.source.isNotBlank()) AssistChip(onClick = {}, label = { Text(highlightMatches(e.source, query)) })
                 if (e.areaM2 != null) AssistChip(onClick = {}, label = { Text(fmtD(e.areaM2) + " м²") })
                 if (e.projectId != null) AssistChip(onClick = {}, label = { Text("из проекта") })
             }

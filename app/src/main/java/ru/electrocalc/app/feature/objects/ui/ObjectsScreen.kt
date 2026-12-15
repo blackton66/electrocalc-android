@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import ru.electrocalc.app.data.ProjectListItem
 import ru.electrocalc.app.ui.DateFmt
+import ru.electrocalc.app.ui.SearchBar
+import ru.electrocalc.app.ui.SearchEmptyState
+import ru.electrocalc.app.ui.highlightMatches
 import ru.electrocalc.app.ui.theme.CopperLight
 import ru.electrocalc.app.ui.theme.CopperPrimary
 
@@ -35,6 +38,8 @@ fun ObjectsScreen(
     vm: ObjectsViewModel = hiltViewModel(),
 ) {
     val items by vm.items.collectAsState()
+    val totalCount by vm.totalCount.collectAsState()
+    val query by vm.query.collectAsState()
     val toast by vm.toast.collectAsState()
     val cloudBusy by vm.cloudBusy.collectAsState()
     val snackbar = remember { SnackbarHostState() }
@@ -56,7 +61,7 @@ fun ObjectsScreen(
                     Column {
                         Text("ElectroCalc", style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "${items.size} ${declOf(items.size, "объект", "объекта", "объектов")}",
+                            "$totalCount ${declOf(totalCount, "объект", "объекта", "объектов")}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -87,35 +92,28 @@ fun ObjectsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            if (items.isNotEmpty()) {
-                var q by remember { mutableStateOf("") }
-                OutlinedTextField(
-                    value = q,
-                    onValueChange = { q = it; vm.setQuery(it) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    placeholder = { Text("Поиск по названию или адресу") },
-                    leadingIcon = { Icon(Icons.Default.Search, null) },
-                    trailingIcon = {
-                        if (q.isNotEmpty()) IconButton(onClick = { q = ""; vm.setQuery("") }) {
-                            Icon(Icons.Default.Close, "Очистить")
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+            if (totalCount > 0) {
+                SearchBar(
+                    value = query,
+                    onValueChange = vm::setQuery,
+                    placeholder = "Поиск по названию или адресу",
+                    resultCount = items.size,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            if (items.isEmpty()) {
-                EmptyState(onImport = { pickLauncher.launch("application/json") }, onCloud = { vm.syncCloud() })
-            } else {
-                LazyColumn(
+            when {
+                totalCount == 0 -> EmptyState(
+                    onImport = { pickLauncher.launch("application/json") },
+                    onCloud = { vm.syncCloud() },
+                )
+                items.isEmpty() -> SearchEmptyState(query = query, onReset = { vm.setQuery("") })
+                else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(items, key = { it.id }) { item ->
-                        ProjectCard(item, onClick = { onOpen(item.id) }, onDelete = { vm.delete(item.id) })
+                        ProjectCard(item, query, onClick = { onOpen(item.id) }, onDelete = { vm.delete(item.id) })
                     }
                 }
             }
@@ -126,6 +124,7 @@ fun ObjectsScreen(
 @Composable
 private fun ProjectCard(
     item: ProjectListItem,
+    query: String,
     onClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -163,10 +162,14 @@ private fun ProjectCard(
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        highlightMatches(item.name, query),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
                     if (item.address.isNotBlank()) {
                         Text(
-                            item.address,
+                            highlightMatches(item.address, query),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp),
@@ -180,7 +183,7 @@ private fun ProjectCard(
                         if (item.objectType.isNotBlank()) {
                             AssistChip(
                                 onClick = {},
-                                label = { Text(item.objectType) },
+                                label = { Text(highlightMatches(item.objectType, query)) },
                                 leadingIcon = { Icon(Icons.Default.Home, null, Modifier.size(14.dp)) },
                             )
                         }

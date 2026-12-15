@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.electrocalc.app.data.ProjectListItem
@@ -23,13 +24,19 @@ class ObjectsViewModel @Inject constructor(
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
-    /** Единый поток: список проектов + текущий запрос поиска → отфильтрованный результат. */
+    /** Сколько объектов всего (чтобы отличать «нет объектов» от «нет совпадений»). */
+    val totalCount: StateFlow<Int> = repo.list
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     val items: StateFlow<List<ProjectListItem>> =
         combine(repo.list, _query) { all, q ->
             val s = q.trim().lowercase()
             if (s.isEmpty()) all
             else all.filter {
-                it.name.lowercase().contains(s) || it.address.lowercase().contains(s)
+                it.name.lowercase().contains(s) ||
+                        it.address.lowercase().contains(s) ||
+                        it.objectType.lowercase().contains(s)
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -56,7 +63,6 @@ class ObjectsViewModel @Inject constructor(
         }
     }
 
-    /** Кнопка «Из облака»: тянет проекты из Supabase (колонка site → site.v1). */
     fun syncCloud() {
         if (_cloudBusy.value) return
         viewModelScope.launch {

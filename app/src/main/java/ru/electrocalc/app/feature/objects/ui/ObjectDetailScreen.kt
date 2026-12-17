@@ -20,7 +20,6 @@ import ru.electrocalc.app.data.model.*
 import ru.electrocalc.app.ui.DateFmt
 import ru.electrocalc.app.ui.draw.ElevationsList
 import ru.electrocalc.app.ui.draw.PlanCanvas
-import ru.electrocalc.app.ui.draw.SvgCanvas
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,8 +120,7 @@ private fun DoneDialog(
 
 @Composable
 private fun DetailBody(pkg: SitePackage) {
-    val tabs = mutableListOf("Обзор", "Чертёж", "План", "Линии", "Щит", "Смета", "Развёртки")
-    if (!pkg.sheets?.iso.isNullOrBlank()) tabs.add("3D")
+    val tabs = listOf("Обзор", "Чертёж", "План", "Линии", "Щит", "Смета", "Развёртки")
     var tab by rememberSaveable { mutableStateOf(0) }
     val sel = tab.coerceAtMost(tabs.lastIndex)
 
@@ -137,9 +135,6 @@ private fun DetailBody(pkg: SitePackage) {
             "Линии" -> CircuitsTab(pkg)
             "Щит" -> PanelTab(pkg)
             "Смета" -> EstimateTab(pkg)
-            "3D" -> Box(Modifier.fillMaxSize()) {
-                SvgCanvas(pkg.sheets!!.iso, Modifier.fillMaxSize(), interactive = true)
-            }
             else -> ElevationsList(pkg)
         }
     }

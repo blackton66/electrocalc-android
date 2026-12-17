@@ -2,11 +2,10 @@ package ru.electrocalc.app.data.model
 
 import kotlinx.serialization.Serializable
 
-/** SVG-снапшоты из веба (опционально; старые пакеты без них читаются). */
+/** SVG-снапшот плана из веба (опционально; старые пакеты без него читаются). */
 @Serializable
 data class SiteSheets(
     val plan: String = "",
-    val iso: String = "",
     val generatedAt: Long = 0,
 )
 

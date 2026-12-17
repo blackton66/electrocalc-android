@@ -16,8 +16,6 @@ import javax.inject.Singleton
 
 const val SITE_SCHEMA = "electrocalc.site.v1"
 
-/** Облако ElectroCalc (Supabase). Publishable-ключ публичный по дизайну;
- *  чтение additionally требует anon-сессию (Bearer), см. CloudAuth. */
 object CloudConfig {
     const val URL = "https://oaxznrwyvboyeuguwhla.supabase.co"
     const val KEY = "sb_publishable_tpWvfm1z426h68dL9w0cUg_R9Xg4No6"
@@ -46,8 +44,11 @@ class ProjectRepository @Inject constructor(
             ?.mapNotNull { f ->
                 runCatching {
                     val pkg = json.decodeFromString<SitePackage>(f.readText())
-                    ProjectListItem(pkg.project.id, pkg.project.name, pkg.project.address,
-                        pkg.project.objectType, pkg.project.updatedAt, f.name)
+                    ProjectListItem(
+                        pkg.project.id, pkg.project.name, pkg.project.address,
+                        pkg.project.objectType, pkg.project.updatedAt, f.name,
+                        pkg.sheets?.plan?.takeIf { it.isNotBlank() },
+                    )
                 }.getOrNull()
             }
             ?.sortedByDescending { it.updatedAt }
@@ -87,7 +88,6 @@ class ProjectRepository @Inject constructor(
         )
     }
 
-    /** Тянет все неудалённые проекты из Supabase (колонка site приоритетнее data). */
     suspend fun syncFromCloud(): Result<ImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val endpoint = CloudConfig.URL +
@@ -127,8 +127,6 @@ class ProjectRepository @Inject constructor(
         File(dir, "$id.json").delete()
         refreshList()
     }
-
-    // ---------------- Разбор форматов ----------------
 
     private fun decodePackages(el: JsonElement): List<SitePackage> = when (el) {
         is JsonArray -> el.flatMap { decodePackages(it) }
@@ -299,4 +297,5 @@ data class ProjectListItem(
     val objectType: String,
     val updatedAt: Long,
     val fileName: String,
+    val thumbSvg: String? = null,
 )

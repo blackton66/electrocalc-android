@@ -24,6 +24,7 @@ import ru.electrocalc.app.data.ProjectListItem
 import ru.electrocalc.app.ui.DateFmt
 import ru.electrocalc.app.ui.SearchBar
 import ru.electrocalc.app.ui.SearchEmptyState
+import ru.electrocalc.app.ui.draw.SvgCanvas
 import ru.electrocalc.app.ui.highlightMatches
 import ru.electrocalc.app.ui.theme.CopperLight
 import ru.electrocalc.app.ui.theme.CopperPrimary
@@ -74,9 +75,7 @@ fun ObjectsScreen(
                     IconButton(onClick = onOpenAccounting) { Icon(Icons.Default.AccountBalance, "Учёт") }
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Настройки") }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
         floatingActionButton = {
@@ -137,35 +136,25 @@ private fun ProjectCard(
     ) {
         Column {
             Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(CopperPrimary, CopperLight, Color(0xFF1F6FB2))
-                        )
-                    ),
+                Modifier.fillMaxWidth().height(3.dp).background(
+                    Brush.horizontalGradient(listOf(CopperPrimary, CopperLight, Color(0xFF1F6FB2)))
+                ),
             )
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
+            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = CopperPrimary.copy(alpha = 0.12f),
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(56.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Bolt, null, tint = CopperPrimary)
+                    if (item.thumbSvg != null) {
+                        SvgCanvas(item.thumbSvg, Modifier.fillMaxSize().padding(4.dp))
+                    } else {
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Bolt, null, tint = CopperPrimary) }
                     }
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        highlightMatches(item.name, query),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Text(highlightMatches(item.name, query), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     if (item.address.isNotBlank()) {
                         Text(
                             highlightMatches(item.address, query),
@@ -175,10 +164,7 @@ private fun ProjectCard(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (item.objectType.isNotBlank()) {
                             AssistChip(
                                 onClick = {},
@@ -193,9 +179,7 @@ private fun ProjectCard(
                         )
                     }
                 }
-                IconButton(onClick = { showDelete = true }) {
-                    Icon(Icons.Default.MoreVert, "Меню")
-                }
+                IconButton(onClick = { showDelete = true }) { Icon(Icons.Default.MoreVert, "Меню") }
             }
         }
     }
@@ -205,35 +189,18 @@ private fun ProjectCard(
             onDismissRequest = { showDelete = false },
             title = { Text("Удалить объект?") },
             text = { Text("Объект «${item.name}» будет удалён с устройства. В облаке он останется.") },
-            confirmButton = {
-                TextButton(onClick = { onDelete(); showDelete = false }) { Text("Удалить", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDelete = false }) { Text("Отмена") }
-            },
+            confirmButton = { TextButton(onClick = { onDelete(); showDelete = false }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { showDelete = false }) { Text("Отмена") } },
         )
     }
 }
 
 @Composable
 private fun EmptyState(onImport: () -> Unit, onCloud: () -> Unit) {
-    Box(
-        Modifier.fillMaxSize().padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = CopperPrimary.copy(alpha = 0.12f),
-                modifier = Modifier.size(96.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.FolderOff, null,
-                        tint = CopperPrimary,
-                        modifier = Modifier.size(48.dp),
-                    )
-                }
+            Surface(shape = RoundedCornerShape(24.dp), color = CopperPrimary.copy(alpha = 0.12f), modifier = Modifier.size(96.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.FolderOff, null, tint = CopperPrimary, modifier = Modifier.size(48.dp)) }
             }
             Spacer(Modifier.height(20.dp))
             Text("Нет объектов", style = MaterialTheme.typography.titleLarge)
@@ -245,17 +212,9 @@ private fun EmptyState(onImport: () -> Unit, onCloud: () -> Unit) {
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             Spacer(Modifier.height(24.dp))
-            Button(onClick = onCloud) {
-                Icon(Icons.Default.CloudSync, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Из облака")
-            }
+            Button(onClick = onCloud) { Icon(Icons.Default.CloudSync, null); Spacer(Modifier.width(8.dp)); Text("Из облака") }
             Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = onImport) {
-                Icon(Icons.Default.FileDownload, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Импорт проекта")
-            }
+            OutlinedButton(onClick = onImport) { Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(8.dp)); Text("Импорт проекта") }
         }
     }
 }

@@ -2,7 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-    id("org.jetbrains.kotlin.plugin.serialization") // ← генерирует сериализаторы @Serializable
+    id("org.jetbrains.kotlin.plugin.serialization")
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
     id("kotlin-parcelize")
@@ -75,6 +75,9 @@ dependencies {
 
     // Document picker (SAF)
     implementation("androidx.documentfile:documentfile:1.0.1")
+
+    // SVG-снапшоты (план/изометрия из веба)
+    implementation("com.caverock:androidsvg:1.4")
 
     // Test
     testImplementation("junit:junit:4.13.2")

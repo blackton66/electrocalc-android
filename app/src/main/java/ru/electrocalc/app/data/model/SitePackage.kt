@@ -2,7 +2,14 @@ package ru.electrocalc.app.data.model
 
 import kotlinx.serialization.Serializable
 
-/** Пакет electrocalc.site.v1 (см. web: src/state/sitePackage.ts). Всё в мм / ₽ / штуках. */
+/** SVG-снапшоты из веба (опционально; старые пакеты без них читаются). */
+@Serializable
+data class SiteSheets(
+    val plan: String = "",
+    val iso: String = "",
+    val generatedAt: Long = 0,
+)
+
 @Serializable
 data class SitePackage(
     val schema: String = "electrocalc.site.v1",
@@ -15,6 +22,7 @@ data class SitePackage(
     val estimate: SiteEstimate = SiteEstimate(),
     val elevations: List<SiteElevation> = emptyList(),
     val dims: List<SiteDim> = emptyList(),
+    val sheets: SiteSheets? = null,
 )
 
 @Serializable
@@ -163,7 +171,7 @@ data class SiteEstimate(
 
 @Serializable
 data class SiteEstimateLine(
-    val section: String = "", // mat | work | other
+    val section: String = "",
     val key: String = "",
     val name: String = "",
     val unit: String = "",
@@ -236,7 +244,6 @@ data class SiteDim(
     val heightMm: Int = 0,
 )
 
-/* ---- Словари label'ов (fallback, если в пакете пусто — как в web constants.ts) ---- */
 fun roomKindLabel(k: String): String = when (k) {
     "living" -> "Жилая"; "kitchen" -> "Кухня"; "corridor" -> "Коридор"; "bath" -> "Ванная"
     "wc" -> "Туалет"; "storage" -> "Кладовая"; "balcony" -> "Балкон/лоджия"; "office" -> "Кабинет"

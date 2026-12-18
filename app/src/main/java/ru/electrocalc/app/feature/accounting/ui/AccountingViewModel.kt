@@ -15,7 +15,7 @@ import ru.electrocalc.app.data.WorkRepository
 import ru.electrocalc.app.data.db.WorkEntry
 import javax.inject.Inject
 
-data class WorkTotals(val count: Int, val income: Long, val avg: Long, val area: Double)
+data class WorkTotals(val count: Int, val income: Long, val expense: Long, val avg: Long, val area: Double)
 
 @HiltViewModel
 class AccountingViewModel @Inject constructor(
@@ -34,6 +34,11 @@ class AccountingViewModel @Inject constructor(
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
 
+    private val _syncBusy = MutableStateFlow(false)
+    val syncBusy: StateFlow<Boolean> = _syncBusy.asStateFlow()
+
+    private var syncedOnce = false
+
     val years: StateFlow<List<Int>> = repo.list
         .map { list -> list.mapNotNull { it.date.take(4).toIntOrNull() }.distinct().sortedDescending() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -42,7 +47,6 @@ class AccountingViewModel @Inject constructor(
         .map { list -> list.map { it.source.ifBlank { "—" } }.distinct().sorted() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** Фильтры год + источник + текстовый поиск (адрес/работы/источник/дата). */
     val items: StateFlow<List<WorkEntry>> =
         combine(repo.list, _year, _source, _query) { list, y, s, q ->
             val needle = q.trim().lowercase()
@@ -53,6 +57,7 @@ class AccountingViewModel @Inject constructor(
                                 e.address.lowercase().contains(needle) ||
                                 e.works.lowercase().contains(needle) ||
                                 e.source.lowercase().contains(needle) ||
+                                e.client.lowercase().contains(needle) ||
                                 e.dateText.lowercase().contains(needle))
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -60,13 +65,15 @@ class AccountingViewModel @Inject constructor(
     val totals: StateFlow<WorkTotals> = items
         .map { list ->
             val inc = list.sumOf { it.income }
+            val exp = list.sumOf { it.expense }
             WorkTotals(
                 count = list.size,
                 income = inc,
+                expense = exp,
                 avg = if (list.isEmpty()) 0 else inc / list.size,
                 area = list.mapNotNull { it.areaM2 }.sum(),
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkTotals(0, 0, 0, 0.0))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkTotals(0, 0, 0, 0, 0.0))
 
     fun setYear(y: Int?) { _year.value = y }
     fun setSource(s: String?) { _source.value = s }
@@ -78,16 +85,50 @@ class AccountingViewModel @Inject constructor(
         _query.value = ""
     }
 
-    fun add(date: String, address: String, source: String, works: String, area: Double?, income: Long) {
+    /** Автосинхронизация при первом входе на экран. */
+    fun syncOnce() {
+        if (syncedOnce) return
+        syncedOnce = true
+        syncNow(silent = true)
+    }
+
+    fun syncNow(silent: Boolean = false) {
+        if (_syncBusy.value) return
         viewModelScope.launch {
-            repo.add(WorkEntry(date = date, dateText = date, address = address,
-                source = source, works = works, areaM2 = area, income = income))
+            _syncBusy.value = true
+            repo.syncWorks().fold(
+                onSuccess = { s ->
+                    if (!silent || s.pulled + s.pushed + s.removed > 0) {
+                        _toast.value = "Облако: получено ${s.pulled}, отправлено ${s.pushed}, " +
+                                "связано ${s.linked}, удалено ${s.removed}"
+                    }
+                },
+                onFailure = { e -> if (!silent) _toast.value = "Ошибка синхронизации: ${e.message}" },
+            )
+            _syncBusy.value = false
+        }
+    }
+
+    fun add(
+        date: String, address: String, source: String, works: String,
+        area: Double?, income: Long, expense: Long, client: String,
+    ) {
+        viewModelScope.launch {
+            repo.add(
+                WorkEntry(date = date, dateText = date, address = address, source = source,
+                    works = works, areaM2 = area, income = income, expense = expense, client = client)
+            )
             _toast.value = "Запись добавлена"
+            repo.syncWorks().onSuccess { _toast.value = "Запись добавлена и отправлена в облако" }
         }
     }
 
     fun delete(id: Long) {
-        viewModelScope.launch { repo.delete(id); _toast.value = "Запись удалена" }
+        viewModelScope.launch {
+            repo.delete(id)
+            _toast.value = "Запись удалена"
+            repo.syncWorks().onSuccess { _toast.value = "Запись удалена локально и в облаке" }
+        }
     }
 
     fun consumeToast() { _toast.value = null }

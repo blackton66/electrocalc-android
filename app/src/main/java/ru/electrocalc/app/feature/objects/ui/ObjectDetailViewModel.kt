@@ -36,15 +36,19 @@ class ObjectDetailViewModel @Inject constructor(
         }
     }
 
-    /** Кнопка «Выполнил»: запись в учёт работ с привязкой к проекту. */
+    /** Кнопка «Выполнил»: запись в учёт работ с привязкой к проекту + отправка в облако. */
     fun markDone(
         projectId: String, date: String, address: String, source: String,
         worksText: String, area: Double?, income: Long,
     ) {
         viewModelScope.launch {
-            works.add(WorkEntry(date = date, dateText = date, address = address, source = source,
-                works = worksText, areaM2 = area, income = income, projectId = projectId))
+            works.add(
+                WorkEntry(date = date, dateText = date, address = address, source = source,
+                    works = worksText, areaM2 = area, income = income, projectId = projectId)
+            )
             _toast.value = "Добавлено в учёт работ"
+            runCatching { works.syncWorks() }
+                .onSuccess { _toast.value = "Добавлено в учёт и отправлено в облако" }
         }
     }
 

@@ -25,8 +25,8 @@ class HttpStatusException(val code: Int, body: String) :
     IOException("Supabase HTTP $code: ${body.take(180)}")
 
 /**
- * Анонимная сессия Supabase (GoTrue). Publishable-ключ сам по себе больше не читает
- * данные: нужен Bearer-токен авторизованной (anon) сессии. Токен кэшируется.
+ * Анонимная сессия Supabase (GoTrue). Publishable-ключ сам по себе не читает данные:
+ * нужен Bearer-токен авторизованной (anon) сессии. Токен кэшируется в SharedPreferences.
  */
 object CloudAuth {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -65,12 +65,8 @@ object CloudAuth {
 }
 
 /**
- * HTTPS-GET для облака ElectroCalc:
- *  1) прямое соединение по имени;
- *  2) при сбое DNS/трассы — резолв через DoH (RU-достижимые имена + IP-литералы),
- *     перебор всех A-записей, соединение по IP с Host-заголовком, SNI и проверкой
- *     сертификата исходного имени.
- * Диагностика различает NXDOMAIN (ошибка в URL) и недоступность резолверов/трассы.
+ * HTTPS для облака ElectroCalc: direct → DoH-резолв + перебор IP (SNI/Host).
+ * exchange() поддерживает GET/POST/DELETE с телом; get() — обёртка GET.
  */
 object CloudHttp {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -78,14 +74,22 @@ object CloudHttp {
 
     private data class DnsResult(val ips: List<String>, val responded: Boolean)
 
-    fun get(endpoint: String, headers: Map<String, String> = emptyMap()): String {
+    fun get(endpoint: String, headers: Map<String, String> = emptyMap()): String =
+        exchange("GET", endpoint, headers, null)
+
+    fun exchange(
+        method: String,
+        endpoint: String,
+        headers: Map<String, String> = emptyMap(),
+        body: String? = null,
+    ): String {
         val url = URL(endpoint)
         val host = url.host
         val port = if (url.port > 0) url.port else 443
         val errors = mutableListOf<String>()
 
         try {
-            return request(url, headers, sni = null, port = port)
+            return request(url, method, headers, body, sni = null, port = port)
         } catch (e: HttpStatusException) {
             throw e
         } catch (e: Exception) {
@@ -97,7 +101,9 @@ object CloudHttp {
             try {
                 return request(
                     URL("https://$ip:$port${url.file}"),
+                    method,
                     headers + ("Host" to host),
+                    body,
                     sni = host,
                     port = port,
                 )
@@ -116,9 +122,16 @@ object CloudHttp {
         throw IOException("Облако недоступно (${errors.joinToString("; ")}).")
     }
 
-    private fun request(url: URL, headers: Map<String, String>, sni: String?, port: Int): String {
+    private fun request(
+        url: URL,
+        method: String,
+        headers: Map<String, String>,
+        body: String?,
+        sni: String?,
+        port: Int,
+    ): String {
         val conn = url.openConnection() as HttpsURLConnection
-        conn.requestMethod = "GET"
+        conn.requestMethod = method
         conn.connectTimeout = 8_000
         conn.readTimeout = 20_000
         conn.setRequestProperty("Accept", "application/json")
@@ -129,12 +142,17 @@ object CloudHttp {
                 HttpsURLConnection.getDefaultHostnameVerifier().verify(sni, session)
             }
         }
+        if (body != null) {
+            conn.doOutput = true
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.outputStream.use { it.write(body.toByteArray()) }
+        }
         val code = conn.responseCode
-        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+        val resp = (if (code in 200..299) conn.inputStream else conn.errorStream)
             ?.bufferedReader()?.use { it.readText() }.orEmpty()
         conn.disconnect()
-        if (code !in 200..299) throw HttpStatusException(code, body)
-        return body
+        if (code !in 200..299) throw HttpStatusException(code, resp)
+        return resp
     }
 
     private fun resolveAll(host: String): DnsResult {

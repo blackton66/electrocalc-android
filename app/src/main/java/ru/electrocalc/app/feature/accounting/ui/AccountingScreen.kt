@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,10 +37,12 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
     val source by vm.source.collectAsState()
     val query by vm.query.collectAsState()
     val toast by vm.toast.collectAsState()
+    val syncBusy by vm.syncBusy.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var showAdd by remember { mutableStateOf(false) }
     var toDelete by remember { mutableStateOf<WorkEntry?>(null) }
 
+    LaunchedEffect(Unit) { vm.syncOnce() }
     LaunchedEffect(toast) {
         toast?.let { snackbar.showSnackbar(it); vm.consumeToast() }
     }
@@ -50,6 +53,12 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
                 title = { Text("Учёт работ", style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                },
+                actions = {
+                    IconButton(onClick = { vm.syncNow() }, enabled = !syncBusy) {
+                        if (syncBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.CloudSync, "Синхронизировать с облаком")
+                    }
                 },
             )
         },
@@ -78,7 +87,8 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        "${totals.count} записей · средний чек ${fmtRub(totals.avg)} ₽ · ${fmtD(totals.area)} м²",
+                        "${totals.count} записей · средний чек ${fmtRub(totals.avg)} ₽ · ${fmtD(totals.area)} м²" +
+                                if (totals.expense > 0) " · расход ${fmtRub(totals.expense)} ₽" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -87,7 +97,7 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
             SearchBar(
                 value = query,
                 onValueChange = vm::setQuery,
-                placeholder = "Поиск: адрес, работы, источник",
+                placeholder = "Поиск: адрес, работы, источник, клиент",
                 resultCount = items.size,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
@@ -125,15 +135,15 @@ fun AccountingScreen(onBack: () -> Unit, vm: AccountingViewModel = hiltViewModel
         }
     }
 
-    if (showAdd) AddWorkDialog(onDismiss = { showAdd = false }, onSave = { d, a, s, w, m, i ->
-        vm.add(d, a, s, w, m, i); showAdd = false
+    if (showAdd) AddWorkDialog(onDismiss = { showAdd = false }, onSave = { d, a, s, w, m, i, e, c ->
+        vm.add(d, a, s, w, m, i, e, c); showAdd = false
     })
 
     toDelete?.let { e ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("Удалить запись?") },
-            text = { Text("${e.address} · ${DateFmt.workDate(e.date, e.dateText)} · ${fmtRub(e.income)} ₽") },
+            text = { Text("${e.address} · ${DateFmt.workDate(e.date, e.dateText)} · ${fmtRub(e.income)} ₽\nБудет удалена локально и в облаке.") },
             confirmButton = {
                 TextButton(onClick = { vm.delete(e.id); toDelete = null }) {
                     Text("Удалить", color = MaterialTheme.colorScheme.error)
@@ -175,6 +185,8 @@ private fun WorkCard(e: WorkEntry, query: String, onDelete: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (e.source.isNotBlank()) AssistChip(onClick = {}, label = { Text(highlightMatches(e.source, query)) })
                 if (e.areaM2 != null) AssistChip(onClick = {}, label = { Text(fmtD(e.areaM2) + " м²") })
+                if (e.client.isNotBlank()) AssistChip(onClick = {}, label = { Text(highlightMatches(e.client, query)) })
+                if (e.expense > 0) AssistChip(onClick = {}, label = { Text("расход " + fmtRub(e.expense)) })
                 if (e.projectId != null) AssistChip(onClick = {}, label = { Text("из проекта") })
             }
         }
@@ -184,7 +196,7 @@ private fun WorkCard(e: WorkEntry, query: String, onDelete: () -> Unit) {
 @Composable
 private fun AddWorkDialog(
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, Double?, Long) -> Unit,
+    onSave: (String, String, String, String, Double?, Long, Long, String) -> Unit,
 ) {
     var date by remember { mutableStateOf(DateFmt.todayDmy()) }
     var address by remember { mutableStateOf("") }
@@ -192,6 +204,8 @@ private fun AddWorkDialog(
     var works by remember { mutableStateOf("") }
     var area by remember { mutableStateOf("") }
     var income by remember { mutableStateOf("") }
+    var expense by remember { mutableStateOf("") }
+    var client by remember { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -205,6 +219,8 @@ private fun AddWorkDialog(
                 OutlinedTextField(works, { works = it }, label = { Text("Работы") })
                 OutlinedTextField(area, { area = it }, label = { Text("Площадь, м²") }, singleLine = true)
                 OutlinedTextField(income, { income = it }, label = { Text("Доход, ₽") }, singleLine = true)
+                OutlinedTextField(expense, { expense = it }, label = { Text("Расход, ₽ (необязательно)") }, singleLine = true)
+                OutlinedTextField(client, { client = it }, label = { Text("Клиент / контакт (необязательно)") }, singleLine = true)
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -213,7 +229,11 @@ private fun AddWorkDialog(
                 val iso = DateFmt.isoFromInput(date)
                 if (iso == null) { err = "Дата в формате дд.мм.гггг"; return@TextButton }
                 if (address.isBlank()) { err = "Укажите адрес"; return@TextButton }
-                onSave(iso, address.trim(), source.trim(), works.trim(), area.toDoubleOrNull(), income.toLongOrNull() ?: 0L)
+                onSave(
+                    iso, address.trim(), source.trim(), works.trim(),
+                    area.toDoubleOrNull(), income.toLongOrNull() ?: 0L,
+                    expense.toLongOrNull() ?: 0L, client.trim(),
+                )
             }) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
